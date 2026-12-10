@@ -406,7 +406,7 @@ LANGUAGE plpgsql AS $$
 BEGIN
     RAISE EXCEPTION 'Changes to append-only records are forbidden' USING ERRCODE = '42501';
 END;
-$;
+$$;
 CREATE TRIGGER audit_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON audit_logs
     FOR EACH STATEMENT EXECUTE FUNCTION reject_append_only_change();
 CREATE TRIGGER ledger_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON payment_transactions
