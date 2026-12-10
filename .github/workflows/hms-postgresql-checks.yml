@@ -29,15 +29,33 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hms_test -f test/postgresql/schema-integration.sql
   java:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: hms_test
+          POSTGRES_PASSWORD: integration-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hms_test"
+          --health-interval 5s
+          --health-timeout 4s
+          --health-retries 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-      - name: Check the existing desktop flows
+      - name: Run Java application and migration checks
+        env:
+          HMS_MIGRATION_JDBC_URL: jdbc:postgresql://127.0.0.1:5432/hms_test
+          HMS_MIGRATION_DB_USER: postgres
+          HMS_MIGRATION_DB_PASSWORD: integration-only
         run: |
-          mkdir -p out-test
-          javac --release 21 -encoding UTF-8 -d out-test $(find src -name '*.java' -print) test/IntegrationTest.java test/FeatureIntegrationTest.java
-          java -ea -cp out-test IntegrationTest
-          java -ea -cp out-test FeatureIntegrationTest
+          mvn -B test-compile dependency:build-classpath -Dmdep.outputFile=target/hms-test-classpath
+          cp="target/classes:target/test-classes:$(cat target/hms-test-classpath)"
+          java -ea -cp "$cp" IntegrationTest
+          java -ea -cp "$cp" FeatureIntegrationTest
+          java -ea -cp "$cp" hms.postgres.PostgresImportTest

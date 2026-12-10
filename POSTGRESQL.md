@@ -16,4 +16,8 @@ The checks cover branch and tenant isolation, a cross-branch appointment conflic
 
 ## Legacy records
 
-The relational tables include fields for older clinical records with missing appointment links. The migration tracking and archive tables are reserved for the importer. Import and reconcile a copy before replacing the legacy source of record. No real clinic data is bundled here.
+The relational tables include fields for older clinical records with missing appointment links. The Java 21 importer is available as `hms.postgres.LegacyImport`. Build with Maven and run the class with the application's runtime dependencies on its classpath. Give it the source directory, target clinic UUID, branch UUID and schema name in that order. Set `HMS_MIGRATION_JDBC_URL`, `HMS_MIGRATION_DB_USER` and `HMS_MIGRATION_DB_PASSWORD` for a dedicated migration connection. Provision the destination clinic and branch first, including the branch's IANA time zone and clinic's three-letter currency.
+
+The importer reads the text files without modifying them. It preserves clinical links, archives the original non-identity lines, and represents previously paid balances as historical settlements. Each branch import commits as a unit. Repeating an identical import is a no-op. A changed source, invalid link or ambiguous legacy local time requires review before import can complete. Import and reconcile a copy before replacing the legacy source of record.
+
+The test workflow runs both existing desktop integration suites and a PostgreSQL import fixture in a separate generated schema that the test drops. It uses synthetic data.
