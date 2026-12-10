@@ -1,0 +1,13 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "java",
+            "name": "Run HMS",
+            "request": "launch",
+            "mainClass": "ui.Main",
+            "cwd": "${workspaceFolder}",
+            "preLaunchTask": "Build HMS"
+        }
+    ]
+}

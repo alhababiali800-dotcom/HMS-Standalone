@@ -1,0 +1,16 @@
+*.class
+out/
+out-test/
+build/
+dist/
+/nbproject/private/
+/data/
+/src/data/
+/data_backup*/
+/data_dump.txt
+.idea/
+*.iml
+.classpath
+.project
+.settings/
+.DS_Store

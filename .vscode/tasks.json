@@ -1,0 +1,38 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Build HMS",
+            "type": "shell",
+            "command": "sh",
+            "args": [
+                "-c",
+                "mkdir -p out && find src -name '*.java' -print > out/sources.txt && javac --release 21 -encoding UTF-8 -d out @out/sources.txt"
+            ],
+            "windows": {
+                "command": "cmd.exe",
+                "args": ["/d", "/c", "run.bat", "build"]
+            },
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": "$javac"
+        },
+        {
+            "label": "Test HMS",
+            "type": "shell",
+            "command": "sh",
+            "args": [
+                "-c",
+                "mkdir -p out-test && find src test -name '*.java' -print > out-test/sources.txt && javac --release 21 -encoding UTF-8 -d out-test @out-test/sources.txt && java -ea -cp out-test IntegrationTest && java -ea -cp out-test FeatureIntegrationTest"
+            ],
+            "windows": {
+                "command": "cmd.exe",
+                "args": ["/d", "/c", "run.bat", "test"]
+            },
+            "group": "test",
+            "problemMatcher": "$javac"
+        }
+    ]
+}
