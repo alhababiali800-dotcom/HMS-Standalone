@@ -18,7 +18,10 @@ import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.HexFormat;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -126,7 +129,16 @@ public final class LegacyImport {
     }
 
     private void read(TextFileRepository source) throws IOException, SQLException {
-        for (User user : source.loadUsers()) {
+        List<User> users = source.loadUsers();
+        List<Appointment> appointments = source.loadAppointments();
+        var usersById = caseInsensitiveIds(users.stream().map(User::getUserId).toList());
+        var appointmentsById = caseInsensitiveIds(appointments.stream().map(Appointment::getAppointmentId).toList());
+        var modules = new EnumMap<Module, List<String[]>>(Module.class);
+        for (Module module : Module.values()) modules.put(module, source.loadModule(module));
+        var departmentsById = caseInsensitiveIds(modules.get(Module.DEPARTMENTS).stream().map(row -> row[0]).toList());
+        var assessmentsById = caseInsensitiveIds(modules.get(Module.ASSESSMENT_TYPES).stream().map(row -> row[0]).toList());
+
+        for (User user : users) {
             String role = switch (user.getRole()) {
                 case "Administrative Staff" -> "ADMIN";
                 case "Medical Manager" -> "MANAGER";
@@ -145,49 +157,49 @@ public final class LegacyImport {
         }
         for (String[] account : source.loadAccounts()) {
             boolean active = !account[3].startsWith("!");
-            put("accounts", "clinic_id,user_id,username,password_salt,password_hash,active", clinic, account[0], account[1], account[2],
+            put("accounts", "clinic_id,user_id,username,password_salt,password_hash,active", clinic, canonical(usersById, account[0]), account[1], account[2],
                 active ? account[3] : account[3].substring(1), active);
             imported++;
         }
-        for (Appointment appointment : source.loadAppointments()) {
+        for (Appointment appointment : appointments) {
             OffsetDateTime start = localTime(appointment.getDate(), appointment.getTime());
             put("appointments","clinic_id,branch_id,id,patient_id,doctor_id,starts_at,duration_minutes,ends_at,status",
-                    clinic,branch,appointment.getAppointmentId(),appointment.getPatientId(),appointment.getDoctorId(),
+                    clinic,branch,appointment.getAppointmentId(),canonical(usersById, appointment.getPatientId()),canonical(usersById, appointment.getDoctorId()),
                     start,30,start.plusMinutes(30),appointment.getStatus());
             imported++;
         }
         for (Module module : Module.values()) {
-            for (String[] row : source.loadModule(module)) {
+            for (String[] row : modules.get(module)) {
                 switch (module) {
-                    case DEPARTMENTS -> put("departments","clinic_id,branch_id,id,name,specialty,manager_id",clinic,branch,row[0],row[1],row[2],row[3]);
-                    case DOCTOR_ASSIGNMENTS -> put("doctor_assignments","clinic_id,branch_id,id,doctor_id,manager_id,department_id",clinic,branch,row[0],row[1],row[2],row[3]);
-                    case ASSETS -> put("assets","clinic_id,branch_id,id,name,asset_type,department_id,status",clinic,branch,row[0],row[1],row[2],row[3],row[4]);
+                    case DEPARTMENTS -> put("departments","clinic_id,branch_id,id,name,specialty,manager_id",clinic,branch,row[0],row[1],row[2],canonical(usersById, row[3]));
+                    case DOCTOR_ASSIGNMENTS -> put("doctor_assignments","clinic_id,branch_id,id,doctor_id,manager_id,department_id",clinic,branch,row[0],canonical(usersById, row[1]),canonical(usersById, row[2]),canonical(departmentsById, row[3]));
+                    case ASSETS -> put("assets","clinic_id,branch_id,id,name,asset_type,department_id,status",clinic,branch,row[0],row[1],row[2],canonical(departmentsById, row[3]),row[4]);
                     case SHIFTS -> put("shifts","clinic_id,branch_id,id,doctor_id,department_id,starts_at,ends_at",clinic,branch,
-                            row[0],row[1],row[2],localTime(row[3],row[4]),localTime(row[3],row[5]));
+                            row[0],canonical(usersById, row[1]),canonical(departmentsById, row[2]),localTime(row[3],row[4]),localTime(row[3],row[5]));
                     case ASSESSMENT_TYPES -> put("assessment_types","clinic_id,branch_id,id,name,metric,unit,low_limit,high_limit,base_fee",clinic,branch,
                             row[0],row[1],row[2],row[3],decimal(row[4]),decimal(row[5]),decimal(row[6]));
                     case ASSESSMENTS -> put("assessments","clinic_id,branch_id,id,patient_id,doctor_id,assessment_type_id,recorded_on,result,notes,grade,charge,appointment_id",
-                            clinic,branch,row[0],row[1],row[2],row[3],date(row[4]),decimal(row[5]),row[6],row[7],decimal(row[8]),optional(row[9]));
+                            clinic,branch,row[0],canonical(usersById, row[1]),canonical(usersById, row[2]),canonical(assessmentsById, row[3]),date(row[4]),decimal(row[5]),row[6],row[7],decimal(row[8]),optional(canonical(appointmentsById, row[9])));
                     case PRESCRIPTIONS -> put("prescriptions","clinic_id,branch_id,id,patient_id,doctor_id,issued_on,medication,dosage,instructions,appointment_id",
-                            clinic,branch,row[0],row[1],row[2],date(row[3]),row[4],row[5],row[6],optional(row[7]));
+                            clinic,branch,row[0],canonical(usersById, row[1]),canonical(usersById, row[2]),date(row[3]),row[4],row[5],row[6],optional(canonical(appointmentsById, row[7])));
                     case REQUESTS -> put("service_requests","clinic_id,branch_id,id,patient_id,doctor_id,requested_on,request_type,description,status,appointment_id",
-                            clinic,branch,row[0],row[1],row[2],date(row[3]),row[4],row[5],row[6],optional(row[7]));
+                            clinic,branch,row[0],canonical(usersById, row[1]),canonical(usersById, row[2]),date(row[3]),row[4],row[5],row[6],optional(canonical(appointmentsById, row[7])));
                     case FEEDBACK -> put("feedback","clinic_id,branch_id,id,patient_id,doctor_id,appointment_id,recorded_on,rating,comment",
-                            clinic,branch,row[0],row[1],row[2],optional(row[3]),date(row[4]),Integer.parseInt(row[5]),row[6]);
+                            clinic,branch,row[0],canonical(usersById, row[1]),canonical(usersById, row[2]),optional(canonical(appointmentsById, row[3])),date(row[4]),Integer.parseInt(row[5]),row[6]);
                     case INSURANCE -> put("insurance_networks","clinic_id,branch_id,id,name,discount_percent",clinic,branch,row[0],row[1],decimal(row[2]));
-                    case RATES -> put("consultation_rates","clinic_id,branch_id,department_id,base_rate",clinic,branch,row[0],decimal(row[1]));
-                    case INVOICES -> invoice(row);
+                    case RATES -> put("consultation_rates","clinic_id,branch_id,department_id,base_rate",clinic,branch,canonical(departmentsById, row[0]),decimal(row[1]));
+                    case INVOICES -> invoice(row, usersById);
                 }
                 imported++;
             }
         }
     }
 
-    private void invoice(String[] row) throws SQLException {
+    private void invoice(String[] row, Map<String, String> usersById) throws SQLException {
         BigDecimal gross = decimal(row[5]), discount = decimal(row[7]);
         boolean cancelled = row[8].equalsIgnoreCase("Cancelled");
         put("invoices","clinic_id,branch_id,id,patient_id,doctor_id,issued_on,description,gross,insurance_label,discount,currency,voided_at",
-                clinic,branch,row[0],row[1],row[2],date(row[3]),row[4],gross,row[6],discount,currency,cancelled ? OffsetDateTime.now() : null);
+                clinic,branch,row[0],canonical(usersById, row[1]),canonical(usersById, row[2]),date(row[3]),row[4],gross,row[6],discount,currency,cancelled ? OffsetDateTime.now() : null);
         if (row[8].equalsIgnoreCase("Paid") && gross.compareTo(discount) > 0) {
             put("payment_transactions","clinic_id,branch_id,id,invoice_id,kind,method,amount,idempotency_key",
                     clinic,branch,UUID.randomUUID(),row[0],"LEGACY_SETTLEMENT","LEGACY",gross.subtract(discount),UUID.randomUUID());
@@ -235,6 +247,18 @@ public final class LegacyImport {
             }
             return HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException ex) { throw new IllegalStateException(ex); }
+    }
+
+    private static Map<String, String> caseInsensitiveIds(List<String> ids) throws IOException {
+        var byId = new TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER);
+        for (String id : ids) {
+            if (byId.putIfAbsent(id, id) != null) throw new IOException("Legacy source contains duplicate record IDs.");
+        }
+        return byId;
+    }
+
+    private static String canonical(Map<String, String> byId, String id) {
+        return byId.getOrDefault(id, id);
     }
 
     private static String requiredEnv(String key) {

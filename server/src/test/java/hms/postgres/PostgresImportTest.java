@@ -34,9 +34,9 @@ public final class PostgresImportTest {
                         new Doctor("D1", "طبيب", "doctor@example.test", "0123456789", "General", "LIC1"),
                         new Patient("P1", "مريض", "patient@example.test", "0123456790", "2000-01-01", "MRN1")),
                         List.of());
-                repository.saveAppointments(List.of(new Appointment("AP1", "P1", "D1", "2020-01-01", "09:00", "Completed")));
+                repository.saveAppointments(List.of(new Appointment("AP1", "p1", "d1", "2020-01-01", "09:00", "Completed")));
                 repository.saveModule(Module.PRESCRIPTIONS, List.<String[]>of(
-                        new String[]{"RX1", "P1", "D1", "2020-01-01", "علاج بالعربية", "جرعة", "تعليمات", "AP1"}));
+                        new String[]{"RX1", "P1", "D1", "2020-01-01", "علاج بالعربية", "جرعة", "تعليمات", "ap1"}));
                 repository.saveModule(Module.INVOICES, List.<String[]>of(
                         new String[]{"I1", "P1", "D1", "2020-01-01", "استشارة", "100.00", "", "20.00", "Paid"}));
                 check(LegacyImport.run(db, legacy, clinic, branch, schema) == 5, "Initial import row count");

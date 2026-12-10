@@ -8,6 +8,7 @@ permissions:
 jobs:
   schema:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     services:
       postgres:
         image: postgres:17
@@ -29,6 +30,7 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hms_test -f test/postgresql/schema-integration.sql
   java:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     services:
       postgres:
         image: postgres:16
@@ -65,8 +67,7 @@ jobs:
           PGPASSWORD: integration-only
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq age postgresql-client-16
-          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          sudo apt-get install -y -qq age postgresql-client
           dir="$(mktemp -d)"
           trap 'rm -rf -- "$dir"' EXIT
           export PGSERVICEFILE="$dir/pg_service.conf"
