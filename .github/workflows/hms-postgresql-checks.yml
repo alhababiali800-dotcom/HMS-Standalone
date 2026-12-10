@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17
+        image: postgres:16
         env:
           POSTGRES_DB: hms_test
           POSTGRES_PASSWORD: integration-only
@@ -59,3 +59,27 @@ jobs:
           java -ea -cp "$cp" IntegrationTest
           java -ea -cp "$cp" FeatureIntegrationTest
           java -ea -cp "$cp" hms.postgres.PostgresImportTest
+          java -ea -cp "$cp" hms.postgres.PostgresBackendTest
+      - name: Verify encrypted dump and restore
+        env:
+          PGPASSWORD: integration-only
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age postgresql-client-16
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          dir="$(mktemp -d)"
+          trap 'rm -rf -- "$dir"' EXIT
+          export PGSERVICEFILE="$dir/pg_service.conf"
+          printf '%s\n' '[fixture]' 'host=127.0.0.1' 'port=5432' 'dbname=hms_test' 'user=postgres' > "$PGSERVICEFILE"
+          psql -X -v ON_ERROR_STOP=1 'service=fixture' -c "CREATE TABLE public.backup_fixture (note text); INSERT INTO public.backup_fixture VALUES ('سجل اختبار');"
+          age-keygen -o "$dir/key.txt"
+          recipient="$(age-keygen -y "$dir/key.txt")"
+          java -cp target/classes hms.postgres.EncryptedPostgresBackup fixture "$recipient" "$dir/fixture.age"
+          age --decrypt -i "$dir/key.txt" -o "$dir/verified.dump" "$dir/fixture.age"
+          createdb -h 127.0.0.1 -U postgres hms_recovery
+          pg_restore --single-transaction --exit-on-error -h 127.0.0.1 -U postgres -d hms_recovery "$dir/verified.dump"
+          test "$(psql -XAt -h 127.0.0.1 -U postgres -d hms_recovery -c 'SELECT note FROM public.backup_fixture')" = 'سجل اختبار'
+          if java -cp target/classes hms.postgres.EncryptedPostgresBackup missing "$recipient" "$dir/missing.age"; then
+            exit 1
+          fi
+          test ! -e "$dir/missing.age"

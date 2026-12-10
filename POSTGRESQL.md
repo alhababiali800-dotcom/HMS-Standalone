@@ -21,3 +21,13 @@ The relational tables include fields for older clinical records with missing app
 The importer reads the text files without modifying them. It preserves clinical links, archives the original non-identity lines, and represents previously paid balances as historical settlements. Each branch import commits as a unit. Repeating an identical import is a no-op. A changed source, invalid link or ambiguous legacy local time requires review before import can complete. Import and reconcile a copy before replacing the legacy source of record.
 
 The test workflow runs both existing desktop integration suites and a PostgreSQL import fixture in a separate generated schema that the test drops. It uses synthetic data.
+
+## JDBC operations
+
+The service code under `server/src/main/java` uses a HikariCP connection pool. It verifies active account and branch membership when opening a transaction. Use `SchedulingRepository` for valid shift bookings, `ClinicalRepository` for audited record disclosure, and `BillingRepository` for ledger writes, installment schedules and per-cashier daily totals. These operations require an actor established by server authentication. The legacy Swing launcher does not call these repositories yet.
+
+## Encrypted server backup
+
+Install the PostgreSQL client tools and age on the server. Configure a dedicated libpq service with read access for backups, using an appropriately protected password file or a managed credential. Run `hms.postgres.EncryptedPostgresBackup` with the libpq service name, the public X25519 age recipient, and a new output path ending in `.age`. The dump is piped directly to the encryption process. Keep the recovery identity separately from the archives.
+
+For recovery, decrypt with age using the recovery identity into a restricted temporary directory on an encrypted volume. Proceed only after age reports success. Restore the recovered custom dump with `pg_restore --single-transaction --exit-on-error` into an empty isolated recovery database and verify it before replacing any deployment. PostgreSQL roles are provisioned separately.
