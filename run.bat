@@ -13,7 +13,7 @@ if /i "%~1"=="test" set "classes=out-test"
 if not exist "%classes%" mkdir "%classes%" || exit /b 1
 
 (
-    for %%D in (gui models persistence ui utils) do (
+    for %%D in (models ui utils) do (
         for %%F in ("src\%%D\*.java") do echo src/%%D/%%~nxF
     )
     if /i "%~1"=="test" (
