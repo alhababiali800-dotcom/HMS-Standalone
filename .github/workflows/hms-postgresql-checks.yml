@@ -33,7 +33,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18
         env:
           POSTGRES_DB: hms_test
           POSTGRES_PASSWORD: integration-only
@@ -73,6 +73,7 @@ jobs:
           export PGSERVICEFILE="$dir/pg_service.conf"
           printf '%s\n' '[fixture]' 'host=127.0.0.1' 'port=5432' 'dbname=hms_test' 'user=postgres' > "$PGSERVICEFILE"
           psql -X -v ON_ERROR_STOP=1 'service=fixture' -c "CREATE TABLE public.backup_fixture (note text); INSERT INTO public.backup_fixture VALUES ('سجل اختبار');"
+          psql -X -v ON_ERROR_STOP=1 'service=fixture' -c 'CREATE SCHEMA hms_backup_check' -c 'SET search_path TO hms_backup_check, public' -f schema.sql
           age-keygen -o "$dir/key.txt"
           recipient="$(age-keygen -y "$dir/key.txt")"
           java -cp target/classes hms.postgres.EncryptedPostgresBackup fixture "$recipient" "$dir/fixture.age"
@@ -80,6 +81,7 @@ jobs:
           createdb -h 127.0.0.1 -U postgres hms_recovery
           pg_restore --single-transaction --exit-on-error -h 127.0.0.1 -U postgres -d hms_recovery "$dir/verified.dump"
           test "$(psql -XAt -h 127.0.0.1 -U postgres -d hms_recovery -c 'SELECT note FROM public.backup_fixture')" = 'سجل اختبار'
+          test "$(psql -XAt -h 127.0.0.1 -U postgres -d hms_recovery -c "SELECT count(*) FROM pg_policies WHERE schemaname='hms_backup_check' AND tablename='audit_logs'")" -ge 1
           if java -cp target/classes hms.postgres.EncryptedPostgresBackup missing "$recipient" "$dir/missing.age"; then
             exit 1
           fi

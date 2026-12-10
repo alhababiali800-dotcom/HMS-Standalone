@@ -2,14 +2,13 @@ package ui;
 
 import models.User;
 import utils.HospitalFeatureService;
-import utils.ValidationException;
 
 import javax.swing.*;
 import java.awt.*;
-import java.io.IOException;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
 
 import static ui.HmsTheme.*;
 import static ui.UiText.t;
@@ -22,6 +21,7 @@ final class AuthWindow extends JDialog {
     private Screen screen;
     private User signedIn;
     private String notice;
+    private boolean submitting;
 
     private AuthWindow(HospitalFeatureService service) {
         super((Frame) null, t("Hospital Management System"), true);
@@ -149,8 +149,6 @@ final class AuthWindow extends JDialog {
         form.add(group);
     }
 
-    private String value(String field) { return inputs.get(field).getText(); }
-
     private void navigate(Screen next) {
         inputs.clear();
         notice = null;
@@ -160,35 +158,71 @@ final class AuthWindow extends JDialog {
     }
 
     private void submit() {
-        JPasswordField password = (JPasswordField) inputs.get(screen == Screen.SIGN_IN ? "Password" : "Password (8+ characters)");
+        if (submitting) return;
+        Screen submittedScreen = screen;
+        var fields = new LinkedHashMap<String, String>();
+        inputs.forEach((key, field) -> {
+            if (!(field instanceof JPasswordField)) fields.put(key, field.getText());
+        });
+        String passwordLabel = submittedScreen == Screen.SIGN_IN ? "Password" : "Password (8+ characters)";
+        JPasswordField password = (JPasswordField) inputs.get(passwordLabel);
         char[] secret = password.getPassword();
-        try {
-            switch (screen) {
-                case SETUP -> {
-                    service.createFirstAdministrator(value("Administrator ID"), value("Full name"), value("Email"),
-                            value("Phone"), value("Username"), secret);
-                    navigate(Screen.SIGN_IN);
-                }
-                case SIGN_IN -> {
-                    signedIn = service.authenticate(value("Username"), secret);
-                    if (signedIn != null) dispose();
-                    else message(this, t("Sign-in failed. Check your details or wait a minute after repeated attempts."), "Sign in", JOptionPane.ERROR_MESSAGE);
-                }
-                case REGISTER -> {
-                    service.registerPatient(value("Patient ID"), value("Full name"), value("Email"), value("Phone"),
-                            value("Date of birth (YYYY-MM-DD)"), value("Medical record number"), value("Username"), secret);
-                    inputs.clear();
-                    notice = "Registration complete. You can now sign in.";
-                    screen = Screen.SIGN_IN;
-                    render();
-                    pack();
+        password.setText("");
+        submitting = true;
+        setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
+        setEnabled(false);
+        setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+
+        new SwingWorker<User, Void>() {
+            @Override
+            protected User doInBackground() throws Exception {
+                try {
+                    return switch (submittedScreen) {
+                        case SETUP -> {
+                            service.createFirstAdministrator(fields.get("Administrator ID"), fields.get("Full name"), fields.get("Email"),
+                                    fields.get("Phone"), fields.get("Username"), secret);
+                            yield null;
+                        }
+                        case SIGN_IN -> service.authenticate(fields.get("Username"), secret);
+                        case REGISTER -> {
+                            service.registerPatient(fields.get("Patient ID"), fields.get("Full name"), fields.get("Email"),
+                                    fields.get("Phone"), fields.get("Date of birth (YYYY-MM-DD)"), fields.get("Medical record number"),
+                                    fields.get("Username"), secret);
+                            yield null;
+                        }
+                    };
+                } finally {
+                    Arrays.fill(secret, '\0');
                 }
             }
-        } catch (IOException | ValidationException ex) {
-            message(this, UiText.error(ex.getMessage()), "Unable to complete action", JOptionPane.ERROR_MESSAGE);
-        } finally {
-            Arrays.fill(secret, '\0');
-            password.setText("");
-        }
+
+            @Override
+            protected void done() {
+                submitting = false;
+                setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+                setEnabled(true);
+                setCursor(Cursor.getDefaultCursor());
+                try {
+                    User user = get();
+                    if (submittedScreen == Screen.SIGN_IN) {
+                        signedIn = user;
+                        if (user != null) dispose();
+                        else message(AuthWindow.this, t("Sign-in failed. Check your details or wait a minute after repeated attempts."),
+                                "Sign in", JOptionPane.ERROR_MESSAGE);
+                    } else {
+                        inputs.clear();
+                        notice = submittedScreen == Screen.REGISTER ? "Registration complete. You can now sign in." : null;
+                        screen = Screen.SIGN_IN;
+                        render();
+                        pack();
+                    }
+                } catch (ExecutionException failure) {
+                    message(AuthWindow.this, UiText.error(failure.getCause().getMessage()), "Unable to complete action", JOptionPane.ERROR_MESSAGE);
+                } catch (InterruptedException failure) {
+                    Thread.currentThread().interrupt();
+                    message(AuthWindow.this, t("Unable to complete action"), "Unable to complete action", JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        }.execute();
     }
 }

@@ -61,9 +61,22 @@ public final class PostgresBackendTest {
                         INSERT INTO invoices(clinic_id,branch_id,id,patient_id,doctor_id,issued_on,description,gross,insurance_label,discount,currency)
                             VALUES ('%1$s','%2$s','I','P','D',current_date,'Consultation',100,'',0,'MYR');
                         """.formatted(clinic, branch));
+                char[] passphrase = "synthetic-test-password".toCharArray();
+                var hash = utils.PasswordSecurity.hash(passphrase);
+                try (var update = db.prepareStatement("UPDATE accounts SET password_salt=?,password_hash=? WHERE user_id='A'")) {
+                    update.setString(1, hash.salt());
+                    update.setString(2, hash.value());
+                    update.executeUpdate();
+                }
                 var admin = new Actor(UUID.fromString(clinic), UUID.fromString(branch), "A", Role.ADMIN);
                 var patient = new Actor(admin.clinicId(), admin.branchId(), "P", Role.PATIENT);
                 try (var pool = new PostgresPool(url, login, password, schema, 4)) {
+                    check(pool.authentication().signIn("api-test", admin.branchId(), "ADMIN", passphrase, Role.ADMIN)
+                            .orElseThrow().equals(admin), "Authentication resolved a branch actor from a legacy-compatible hash");
+                    check(pool.authentication().signIn("api-test", admin.branchId(), "admin", passphrase, Role.DOCTOR)
+                            .isEmpty(), "Authentication rejected an unassigned role");
+                    check(pool.authentication().signIn("api-test", admin.branchId(), "admin", "wrong".toCharArray(), Role.ADMIN)
+                            .isEmpty(), "Authentication rejected an incorrect password");
                     var scheduling = new SchedulingRepository(pool.database());
                     var when = OffsetDateTime.parse("2099-06-01T09:30:00+08:00");
                     try (var workers = Executors.newFixedThreadPool(2)) {

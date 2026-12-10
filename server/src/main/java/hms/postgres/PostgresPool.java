@@ -7,6 +7,7 @@ import com.zaxxer.hikari.HikariDataSource;
 public final class PostgresPool implements AutoCloseable {
     private final HikariDataSource pool;
     private final ClinicDatabase database;
+    private final AuthenticationRepository authentication;
 
     public PostgresPool(String jdbcUrl, String username, String password, String schema, int maxConnections) {
         if (schema == null || !schema.matches("[a-z][a-z0-9_]{0,62}"))
@@ -22,10 +23,15 @@ public final class PostgresPool implements AutoCloseable {
         settings.setValidationTimeout(2_000);
         this.pool = new HikariDataSource(settings);
         this.database = new ClinicDatabase(pool);
+        this.authentication = new AuthenticationRepository(pool);
     }
 
     public ClinicDatabase database() {
         return database;
+    }
+
+    public AuthenticationRepository authentication() {
+        return authentication;
     }
 
     @Override
