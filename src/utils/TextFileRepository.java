@@ -23,7 +23,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 /** Stores readable UTF-8 tab-separated records, escaping control characters inside fields. */
-public class TextFileRepository {
+public class TextFileRepository implements HospitalDataRepository {
     private final Path directory;
     private final Path usersFile;
     private final Path appointmentsFile;
@@ -107,19 +107,20 @@ public class TextFileRepository {
         writeAtomically(usersFile, lines);
     }
 
-    List<String[]> loadAccounts() throws IOException {
+    @Override public List<String[]> loadAccounts() throws IOException {
         if (Files.exists(identityFile)) return decodeRows(identitySection(readLines(identityFile), "A"), identityFile, 4);
         return loadRows("accounts.txt", 4);
     }
 
-    void appendAudit(String time, String actor, String action, String record) throws IOException {
+    @Override public void appendAudit(String time, String actor, String action, String record) throws IOException {
         try (FileChannel ignored = lock(".write.lock", "Another HMS process is saving records.")) {
             Files.writeString(directory.resolve("audit.txt"), encode(time, actor, action, record) + System.lineSeparator(),
                     StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         }
     }
 
-    void backup(Path output, List<String> moduleFiles) throws IOException {
+    @Override public void backup(Path output) throws IOException {
+        List<String> moduleFiles = java.util.Arrays.stream(HospitalFeatureService.Module.values()).map(module -> module.file).toList();
         try (FileChannel ignored = lock(".write.lock", "Another HMS process is saving records.")) {
             var names = new ArrayList<>(moduleFiles);
             names.add("appointments.txt");
@@ -142,7 +143,7 @@ public class TextFileRepository {
         }
     }
 
-    void saveIdentity(List<User> users, List<String[]> accounts) throws IOException {
+    @Override public void saveIdentity(List<User> users, List<String[]> accounts) throws IOException {
         ArrayList<String> lines = new ArrayList<>();
         lines.add("# HMS identity snapshot");
         for (User user : users) lines.add("U\t" + encodeUser(user));
@@ -173,6 +174,14 @@ public class TextFileRepository {
         for (Appointment a : appointments) lines.add(encode(a.getAppointmentId(), a.getPatientId(),
                 a.getDoctorId(), a.getDate(), a.getTime(), a.getStatus()));
         writeAtomically(appointmentsFile, lines);
+    }
+
+    @Override public List<String[]> loadModule(HospitalFeatureService.Module module) throws IOException {
+        return loadRows(module.file, module.fields().length, module.hasVisit());
+    }
+
+    @Override public void saveModule(HospitalFeatureService.Module module, List<String[]> rows) throws IOException {
+        saveRows(module.file, module.fields(), rows);
     }
 
     public List<String[]> loadRows(String fileName, int fieldCount) throws IOException {

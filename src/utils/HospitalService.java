@@ -20,12 +20,16 @@ import java.util.Locale;
 
 /** Coordinates validation, in-memory domain objects, and durable text storage. */
 public class HospitalService {
-    private final TextFileRepository repository;
+    private final HospitalDataRepository repository;
     private final ArrayList<User> users;
     private final ArrayList<Appointment> appointments;
 
     public HospitalService(Path dataDirectory) throws IOException {
-        repository = new TextFileRepository(dataDirectory);
+        this(new TextFileRepository(dataDirectory));
+    }
+
+    public HospitalService(HospitalDataRepository repository) throws IOException {
+        this.repository = java.util.Objects.requireNonNull(repository);
         users = repository.loadUsers();
         appointments = repository.loadAppointments();
         validateLoadedData();

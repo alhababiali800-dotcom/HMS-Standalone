@@ -48,14 +48,14 @@ public final class HospitalFeatureService {
     }
 
     private final HospitalService core;
-    private final TextFileRepository repository;
+    private final HospitalDataRepository repository;
     private final Map<Module, ArrayList<String[]>> data = new EnumMap<>(Module.class);
     private final Map<String, LoginFailures> loginFailures = new java.util.HashMap<>();
     private ArrayList<String[]> accounts;
 
-    public HospitalFeatureService(HospitalService core, TextFileRepository repository) throws IOException {
+    public HospitalFeatureService(HospitalService core, HospitalDataRepository repository) throws IOException {
         this.core = core; this.repository = repository;
-        for (Module module : Module.values()) data.put(module, new ArrayList<>(repository.loadRows(module.file, module.fields.length, module.hasVisit())));
+        for (Module module : Module.values()) data.put(module, new ArrayList<>(repository.loadModule(module)));
         accounts = new ArrayList<>(repository.loadAccounts());
         validateLoadedData();
     }
@@ -163,7 +163,7 @@ public final class HospitalFeatureService {
 
     public void backup(Path destination, User actor) throws IOException, ValidationException {
         if (!(actor instanceof AdminStaff)) throw new ValidationException("Only an administrator can export a backup.");
-        repository.backup(destination, java.util.Arrays.stream(Module.values()).map(module -> module.file).toList());
+        repository.backup(destination);
         audit(actor, "export-backup", "");
     }
 
@@ -747,7 +747,7 @@ public final class HospitalFeatureService {
         User found = utils.UserOperations.searchById(new ArrayList<>(core.getUsers()), id);
         if (!role.isInstance(found)) throw new ValidationException(label + " ID must match an existing " + label.toLowerCase(Locale.ROOT) + ".");
     }
-    private void persist(Module module) throws IOException { repository.saveRows(module.file, module.fields, data.get(module)); }
+    private void persist(Module module) throws IOException { repository.saveModule(module, data.get(module)); }
     private static String nextId(String prefix, List<String[]> rows) {
         int candidate = 1;
         while (true) {
