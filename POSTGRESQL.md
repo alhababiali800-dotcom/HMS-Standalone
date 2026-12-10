@@ -4,7 +4,7 @@ This branch contains the relational schema and a persistence interface for the e
 
 ## Schema and validation
 
-Use PostgreSQL with the btree_gist extension installed by a migration owner. Install schema.sql into a dedicated schema using a trusted search path. The login used by the application server must be a distinct, non-owner role with NOBYPASSRLS and only the required table, sequence, and function grants. The server is responsible for establishing the authenticated actor and branch before it sets transaction-local SQL context. These settings are routing and policy context, not a substitute for authentication.
+Use PostgreSQL with the btree_gist extension installed by a migration owner. Install schema.sql into a dedicated schema using a trusted search path. The login used by the application server must be a distinct, non-owner role with NOBYPASSRLS. Apply the scoped grants with `psql -X -v ON_ERROR_STOP=1 -v hms_schema=hms -v runtime_role=hms_server -f server/sql/runtime-grants.sql`, using the actual schema and server role. The server is responsible for establishing the authenticated actor and branch before it sets transaction-local SQL context. These settings are routing and policy context, not a substitute for authentication.
 
 Run the schema checks against a disposable database as a test administrator capable of creating a test role and schema. The script creates uniquely named objects, checks policies under the non-owner role, and rolls back the test schema and role. It uses synthetic data.
 
@@ -24,7 +24,7 @@ The test workflow runs both existing desktop integration suites and a PostgreSQL
 
 ## JDBC operations
 
-The service code under `server/src/main/java` uses a HikariCP connection pool. It verifies active account and branch membership when opening a transaction. Use `SchedulingRepository` for valid shift bookings, `ClinicalRepository` for audited record disclosure, and `BillingRepository` for ledger writes, installment schedules and per-cashier daily totals. Use `PostgresPool.authentication()` to verify legacy-compatible password hashes and resolve an actor with an active branch membership. Connect authenticated sessions over a rate-limited HTTPS service before exposing these operations outside the server process. The Swing launcher runs startup reads, login and registration in SwingWorker. Its business screens still use the local workflow.
+The service code under `server/src/main/java` uses a HikariCP connection pool. It verifies active account and branch membership when opening a transaction. Use `SchedulingRepository` for valid shift bookings, `ClinicalRepository` for audited record disclosure, and `BillingRepository` for ledger writes, installment schedules and per-cashier daily totals. Use `PostgresPool.authentication()` to verify legacy-compatible password hashes and resolve an actor with an active branch membership. Connect authenticated sessions over a rate-limited HTTPS service before exposing these operations outside the server process. `StaffAccessRepository` archives the operational staff memberships for the active branch. Clinical archival preserves the original records and creates audit events. The Swing launcher runs startup reads, login and registration in SwingWorker. Its business screens still use the local workflow.
 
 ## Encrypted server backup
 

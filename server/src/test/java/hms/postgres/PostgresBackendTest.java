@@ -36,9 +36,8 @@ public final class PostgresBackendTest {
                 sql.execute("CREATE ROLE " + login + " LOGIN NOBYPASSRLS PASSWORD '" + password + "'");
                 sql.execute("SET search_path TO " + schema + ", public");
                 sql.execute(Files.readString(Path.of("schema.sql")));
-                sql.execute("GRANT USAGE ON SCHEMA " + schema + " TO " + login);
-                sql.execute("GRANT SELECT,INSERT,UPDATE ON ALL TABLES IN SCHEMA " + schema + " TO " + login);
-                sql.execute("GRANT USAGE ON ALL SEQUENCES IN SCHEMA " + schema + " TO " + login);
+                sql.execute(Files.readString(Path.of("server/sql/runtime-grants.sql"))
+                        .replace(":\"hms_schema\"", schema).replace(":\"runtime_role\"", login));
                 sql.execute("""
                         INSERT INTO clinics(id,slug,name,currency) VALUES ('%1$s','api-test','Fixture','MYR');
                         INSERT INTO branches(clinic_id,id,name,time_zone) VALUES ('%1$s','%2$s','Fixture','Asia/Kuala_Lumpur');
@@ -95,6 +94,11 @@ public final class PostgresBackendTest {
                     try (var rows = sql.executeQuery("SELECT count(*) FROM audit_logs WHERE action='VIEW' AND actor_id='P'")) {
                         check(rows.next() && rows.getInt(1) == 2, "One audit event per disclosed record");
                     }
+                    check(records.archive(admin, Section.APPOINTMENTS, "AP3"), "Appointment archived");
+                    check(records.read(patient, Section.APPOINTMENTS, "P").size() == 1, "Archived appointment hidden");
+                    try (var rows = sql.executeQuery("SELECT count(*) FROM audit_logs WHERE action='SOFT_DELETE' AND entity_id='AP3'")) {
+                        check(rows.next() && rows.getInt(1) == 1, "Soft delete retained the audit trail");
+                    }
                     var billing = new BillingRepository(pool.database());
                     UUID retryKey = UUID.randomUUID();
                     var payment = billing.record(admin, retryKey, "I", Method.CASH, new BigDecimal("40"), null, null);
@@ -110,6 +114,8 @@ public final class PostgresBackendTest {
                     var totals = billing.dailyTotals(admin, "A", localDay);
                     check(totals.size() == 1 && totals.getFirst().net().compareTo(new BigDecimal("30")) == 0,
                             "Daily totals include partial payments and deduct refunds");
+                    check(new StaffAccessRepository(pool.database()).deactivate(admin, "D"), "Doctor branch access deactivated");
+                    expectSql("23514", () -> scheduling.book(admin, "AP4", "P", "D", null, when.plusHours(3)));
                 }
                 System.out.println("PostgresBackendTest passed.");
             } finally {

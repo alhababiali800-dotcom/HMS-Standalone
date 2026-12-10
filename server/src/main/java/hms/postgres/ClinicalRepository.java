@@ -35,6 +35,27 @@ public final class ClinicalRepository {
         this.database = Objects.requireNonNull(database);
     }
 
+    public boolean archive(Actor actor, Section section, String id) throws SQLException {
+        boolean allowed = switch (section) {
+            case APPOINTMENTS -> actor.role() == ClinicDatabase.Role.ADMIN;
+            case ASSESSMENTS, PRESCRIPTIONS -> actor.role() == ClinicDatabase.Role.DOCTOR;
+            case REQUESTS -> actor.role() == ClinicDatabase.Role.ADMIN || actor.role() == ClinicDatabase.Role.DOCTOR;
+            case FEEDBACK -> actor.role() == ClinicDatabase.Role.PATIENT;
+            case PATIENT -> false;
+        };
+        if (!allowed) throw new SQLException("This role cannot archive the requested medical record.", "42501");
+        String query = """
+                UPDATE %s SET deleted_at=statement_timestamp() WHERE clinic_id=hms_clinic_id()
+                    AND branch_id=hms_branch_id() AND id=? AND deleted_at IS NULL
+                """.formatted(section.table);
+        return database.run(actor, db -> {
+            try (var statement = db.prepareStatement(query)) {
+                statement.setString(1, id);
+                return statement.executeUpdate() == 1;
+            }
+        });
+    }
+
     public List<MedicalRecord> read(Actor actor, Section section, String patientId) throws SQLException {
         boolean allowed = switch (actor.role()) {
             case ADMIN -> true;

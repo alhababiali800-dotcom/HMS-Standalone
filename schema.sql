@@ -560,7 +560,7 @@ CREATE POLICY hms_read ON patient_profiles FOR SELECT USING (
         (hms_role() = 'PATIENT' AND id = hms_actor_id())
         OR (hms_role() IN ('ADMIN', 'RECEPTIONIST') AND EXISTS (
             SELECT 1 FROM branch_memberships m WHERE m.clinic_id = patient_profiles.clinic_id
-                AND m.branch_id = hms_branch_id() AND m.user_id = patient_profiles.id AND m.role = 'PATIENT'
+                AND m.branch_id = hms_branch_id() AND m.user_id = patient_profiles.id AND m.role = 'PATIENT' AND m.deleted_at IS NULL
         ))
         OR (hms_role() = 'DOCTOR' AND EXISTS (
             SELECT 1 FROM appointments a WHERE a.clinic_id = patient_profiles.clinic_id AND a.branch_id = hms_branch_id()
@@ -579,7 +579,7 @@ ALTER TABLE doctor_profiles FORCE ROW LEVEL SECURITY;
 CREATE POLICY hms_read ON doctor_profiles FOR SELECT USING (
     clinic_id = hms_clinic_id() AND EXISTS (
         SELECT 1 FROM branch_memberships m WHERE m.clinic_id = doctor_profiles.clinic_id
-            AND m.branch_id = hms_branch_id() AND m.user_id = doctor_profiles.id AND m.role = 'DOCTOR'
+            AND m.branch_id = hms_branch_id() AND m.user_id = doctor_profiles.id AND m.role = 'DOCTOR' AND m.deleted_at IS NULL
     )
 );
 CREATE POLICY hms_insert ON doctor_profiles FOR INSERT WITH CHECK (
