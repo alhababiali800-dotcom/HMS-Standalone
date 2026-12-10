@@ -44,6 +44,8 @@ On first launch, create the initial administrator account in the setup dialog. T
 - Reports for user, appointment, department, assessment, prescription, pending request, net revenue, and feedback metrics.
 - Validation for required fields, email addresses, phone numbers, IDs, roles, dates, times, ranges, appointments, and references. User deletion is blocked while related records exist.
 - Searchable tables, an activity log, and local ZIP backups for administrators.
+- Arabic and English throughout the workspace, with right-to-left navigation, forms and tables in Arabic. The language control is available on the sign-in screen and in the workspace header.
+- Role-specific overview pages, a schedule preview, and direct shortcuts for common actions.
 
 ## Data and backups
 

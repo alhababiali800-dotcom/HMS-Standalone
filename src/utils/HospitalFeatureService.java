@@ -383,6 +383,11 @@ public final class HospitalFeatureService {
                 .toList();
     }
 
+    public List<String[]> assessmentChoices(User viewer) {
+        if (!canEdit(Module.ASSESSMENTS, viewer)) return List.of();
+        return data.get(Module.ASSESSMENT_TYPES).stream().map(row -> new String[]{row[0], row[1]}).toList();
+    }
+
     public boolean canReschedule(Appointment appointment, User actor) {
         return "Booked".equals(appointment.getStatus()) && appointmentTime(appointment).isAfter(LocalDateTime.now())
                 && (actor instanceof AdminStaff || (actor instanceof Patient && actor.getUserId().equalsIgnoreCase(appointment.getPatientId())));
